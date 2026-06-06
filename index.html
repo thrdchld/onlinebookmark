@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ONLINE BOOKMARK</title>
+    <!-- SortableJS untuk Drag & Drop -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+    <style>
+        /* --- VARIABLES & THEME --- */
+        :root {
+            --bg-color: #F9F9F9;
+            --text-color: #1A1A1A;
+            --card-bg: #FFFFFF;
+            --border-color: #E0E0E0;
+            --hover-bg: #F0F0F0;
+            --focus-ring: #1A1A1A;
+            --menu-bg: #FFFFFF;
+            --menu-shadow: rgba(0,0,0,0.1);
+            --drag-highlight: #1A1A1A;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg-color: #121212;
+                --text-color: #E0E0E0;
+                --card-bg: #1E1E1E;
+                --border-color: #333333;
+                --hover-bg: #2A2A2A;
+                --focus-ring: #E0E0E0;
+                --menu-bg: #2A2A2A;
+                --menu-shadow: rgba(0,0,0,0.3);
+                --drag-highlight: #E0E0E0;
+            }
+        }
+
+        /* --- BASE STYLES --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body {
+            background-color: var(--bg-color); color: var(--text-color);
+            font-family: system-ui, -apple-system, sans-serif; line-height: 1.5;
+            display: flex; justify-content: center; align-items: center; min-height: 100vh;
+            transition: background-color 0.3s ease, color 0.3s ease; overflow-x: hidden;
+        }
+        *:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+        .container { width: 100%; max-width: 800px; padding: 1.5rem; opacity: 1; transition: opacity 0.4s ease; }
+        .hidden { display: none !important; opacity: 0; }
+        
+        h1 { font-size: 2rem; font-weight: bold; margin-bottom: 0.5rem; letter-spacing: -0.5px; text-align: center; }
+        .subtitle { text-align: center; font-size: 0.9rem; opacity: 0.7; margin-bottom: 2rem; }
+        .subtitle a { color: var(--text-color); font-weight: bold; }
+        
+        button { cursor: pointer; font-family: inherit; }
+
+        /* --- LOGIN SCREEN --- */
+        #login-screen { text-align: center; max-width: 400px;}
+        .input-group { display: flex; flex-direction: column; gap: 1rem; margin: 0 auto; }
+        input {
+            width: 100%; padding: 12px; font-size: 1rem; background: transparent;
+            color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px;
+        }
+        .btn-primary {
+            padding: 12px; font-size: 1rem; background: var(--text-color); color: var(--bg-color);
+            border: none; border-radius: 6px; transition: opacity 0.2s; font-weight: bold;
+        }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-primary:disabled { opacity: 0.5; cursor: wait; }
+        .error-msg { color: #d32f2f; font-weight: bold; margin-top: 1rem; opacity: 0; transition: opacity 0.3s; }
+        .error-msg.show { opacity: 1; }
+
+        @media (prefers-color-scheme: dark) { .error-msg { color: #ff6b6b; } }
+
+        /* --- DASHBOARD CONTROLS --- */
+        .dashboard-header {
+             margin-bottom: 1.5rem; display: flex; flex-direction: column; align-items: center; gap: 1rem;
+        }
+        .dashboard-header h1 { margin-bottom: 0; }
+        .controls-group { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; }
+        .btn-text {
+            background: none; border: none; color: var(--text-color); font-size: 0.95rem;
+            text-decoration: underline; padding: 8px; opacity: 0.7; transition: opacity 0.2s;
+        }
+        .btn-text:hover, .btn-text.active { opacity: 1; font-weight: bold;}
+
+        /* --- GRID SYSTEM --- */
+        .bookmark-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 1rem; list-style: none; padding-bottom: 2rem;
+        }
+
+        /* --- GRID ITEM (CARD) --- */
+        .bookmark-item {
+            background-color: var(--card-bg); border: 1px solid var(--border-color);
+            border-radius: 8px; aspect-ratio: 1 / 1;
+            position: relative; transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+            overflow: hidden; 
+        }
+        .bookmark-item:hover { border-color: var(--text-color); box-shadow: 0 4px 12px var(--menu-shadow); }
+
+        .bookmark-link {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            display: flex; align-items: center; justify-content: center;
+            padding: 1rem; color: var(--text-color); text-decoration: none; 
+            font-size: 1.1rem; font-weight: 500; z-index: 1; transition: background-color 0.2s;
+        }
+        .bookmark-link:hover { background-color: var(--hover-bg); }
+
+        .link-text {
+            word-break: break-word; display: -webkit-box; 
+            -webkit-line-clamp: 3; -webkit-box-orient: vertical; 
+            overflow: hidden; text-align: center;
+        }
+
+        /* --- THREE-DOT MENU --- */
+        .menu-container { position: absolute; top: 8px; right: 8px; z-index: 10; }
+        .menu-btn {
+            background: none; border: none; color: var(--text-color); padding: 4px;
+            border-radius: 50%; cursor: pointer; opacity: 0.6; transition: opacity 0.2s, background-color 0.2s;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .menu-btn:hover, .bookmark-item:hover .menu-btn { opacity: 1; background-color: var(--card-bg); }
+        .menu-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+        .menu-dropdown {
+            position: absolute; right: 0; top: 100%;
+            background-color: var(--menu-bg); border: 1px solid var(--border-color);
+            border-radius: 6px; box-shadow: 0 4px 12px var(--menu-shadow);
+            min-width: 120px; z-index: 20; display: none; flex-direction: column; padding: 4px 0;
+        }
+        .menu-dropdown.show { display: flex; }
+        .menu-dropdown button {
+            background: none; border: none; color: var(--text-color); padding: 10px 16px;
+            text-align: left; font-size: 0.9rem; width: 100%; transition: background-color 0.2s;
+        }
+        .menu-dropdown button:hover { background-color: var(--hover-bg); }
+
+        /* --- REORDER STYLES --- */
+        .bookmark-grid.reordering .bookmark-item { cursor: grab; border-style: dashed; }
+        .bookmark-grid.reordering .menu-container { display: none; }
+        .bookmark-grid.reordering .bookmark-link { pointer-events: none; }
+
+        @media (pointer: coarse) {
+            .bookmark-grid.reordering .bookmark-link { padding-bottom: 40px; }
+        }
+
+        .reorder-controls {
+            display: none; position: absolute; bottom: 0; left: 0; right: 0;
+            height: 40px; background-color: var(--hover-bg); border-top: 1px solid var(--border-color);
+            justify-content: space-between; align-items: center; padding: 0 10px; 
+            opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 10;
+        }
+
+        @media (pointer: coarse) {
+            .bookmark-grid.reordering .reorder-controls { display: flex; opacity: 1; pointer-events: all; }
+        }
+        
+        .move-btn {
+            background: none; border: none; color: var(--text-color);
+            font-size: 1.2rem; font-weight: bold; width: 30px; height: 30px;
+            display: flex; justify-content: center; align-items: center;
+            border-radius: 4px; transition: background-color 0.2s;
+        }
+        .move-btn:hover { background-color: var(--border-color); }
+        .move-btn:disabled { opacity: 0.2; cursor: not-allowed; }
+
+        .sortable-ghost {
+            opacity: 0.4; background-color: var(--hover-bg);
+            border: 2px solid var(--drag-highlight) !important; border-style: dashed !important;
+        }
+        .sortable-drag { cursor: grabbing !important; box-shadow: 0 10px 20px var(--menu-shadow); }
+
+        /* --- MODAL --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: end;
+            z-index: 1000; opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: all; }
+        .modal-content {
+            width: 100%; max-width: 500px; padding: 2rem; background: var(--card-bg);
+            border-radius: 16px 16px 0 0; display: flex; flex-direction: column; gap: 1.5rem; 
+            transform: translateY(100%); transition: transform 0.3s ease;
+        }
+        .modal-overlay.active .modal-content { transform: translateY(0); }
+        .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 1rem; }
+        
+        @media (min-width: 600px) {
+             .modal-overlay { align-items: center; }
+             .modal-content { border-radius: 16px; transform: translateY(20px); max-width: 400px;}
+             .modal-overlay.active .modal-content { transform: translateY(0); }
+             .dashboard-header { flex-direction: row; justify-content: space-between; align-items: center;}
+             .dashboard-header h1 { text-align: left;}
+        }
+
+        #sync-status { text-align: center; font-size: 0.85rem; opacity: 0.6; margin-top: 1rem; }
+    </style>
+</head>
+<body>
+
+    <!-- SETUP / LOGIN -->
+    <main id="login-screen" class="container">
+        <h1>online bookmark.</h1>
+        <p class="subtitle">Simpan dan akses tautanmu di mana saja menggunakan <a href="https://jsonbin.io" target="_blank">JSONBin.io</a></p>
+        <div class="input-group">
+            <input type="text" id="bin-id-input" placeholder="Bin ID (contoh: 65a123...)" autocomplete="off">
+            <input type="password" id="api-key-input" placeholder="X-Master-Key (API Key)">
+            <button id="login-btn" class="btn-primary">Hubungkan & Muat</button>
+        </div>
+        <p id="login-error" class="error-msg">Gagal menghubungkan ke JSONBin.</p>
+    </main>
+
+    <!-- DASHBOARD -->
+    <main id="dashboard" class="container hidden">
+        <div class="dashboard-header">
+             <h1>mau kemana hari ini?</h1>
+             <div class="controls-group">
+                 <button id="add-new-btn" class="btn-text">+ tambah baru</button>
+                 <button id="reorder-btn" class="btn-text">sortir</button>
+             </div>
+        </div>
+        
+        <ul id="bookmarks-grid" class="bookmark-grid">
+            <!-- Grid item injeksi -->
+        </ul>
+        
+        <div id="sync-status"></div>
+
+        <div style="margin-top: 2rem; text-align: center;">
+            <button id="logout-btn" class="btn-text" style="color: #d32f2f;">keluar & hapus sesi</button>
+        </div>
+    </main>
+
+    <!-- MODAL ADD/EDIT -->
+    <div id="form-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2 id="modal-title">tambah tautan</h2>
+            <input type="text" id="bm-title" placeholder="Nama (mis. Google)">
+            <input type="url" id="bm-url" placeholder="https://...">
+            <div class="modal-actions">
+                <button id="modal-cancel" class="btn-text">batal</button>
+                <button id="modal-save" class="btn-primary">simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Konfigurasi API JSONBin.io
+        const JSONBIN_API_URL = 'https://api.jsonbin.io/v3/b/';
+        let userBinId = '';
+        let userApiKey = '';
+        
+        let bookmarks = [];
+        let editId = null;
+        let isReordering = false;
+        let sortableInstance = null;
+
+        // Elements
+        const loginScreen = document.getElementById('login-screen');
+        const dashboard = document.getElementById('dashboard');
+        const binInput = document.getElementById('bin-id-input');
+        const keyInput = document.getElementById('api-key-input');
+        const loginBtn = document.getElementById('login-btn');
+        const loginError = document.getElementById('login-error');
+        const bookmarksGrid = document.getElementById('bookmarks-grid');
+        const formModal = document.getElementById('form-modal');
+        const bmTitleInput = document.getElementById('bm-title');
+        const bmUrlInput = document.getElementById('bm-url');
+        const reorderBtn = document.getElementById('reorder-btn');
+        const syncStatus = document.getElementById('sync-status');
+
+        // Init App
+        function init() {
+            // Cek apakah data login sudah tersimpan di browser
+            const savedBin = localStorage.getItem('bm_bin_id');
+            const savedKey = localStorage.getItem('bm_api_key');
+            
+            if (savedBin && savedKey) {
+                userBinId = savedBin;
+                userApiKey = savedKey;
+                showDashboard();
+            } else {
+                showLogin();
+            }
+        }
+
+        // --- AUTHENTICATION & API ---
+        
+        loginBtn.addEventListener('click', handleLogin);
+        keyInput.addEventListener('keypress', (e) => { if(e.key==='Enter') handleLogin(); });
+        
+        async function handleLogin() {
+            const binVal = binInput.value.trim();
+            const keyVal = keyInput.value.trim();
+            
+            if(!binVal || !keyVal) {
+                showError("Bin ID dan API Key wajib diisi.");
+                return;
+            }
+
+            loginBtn.disabled = true;
+            loginBtn.textContent = "Menghubungkan...";
+
+            try {
+                // Test koneksi ke JSONBin
+                const res = await fetch(JSONBIN_API_URL + binVal, {
+                    method: 'GET',
+                    headers: { 'X-Master-Key': keyVal }
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    // Simpan data di memori
+                    userBinId = binVal;
+                    userApiKey = keyVal;
+                    // Simpan di LocalStorage agar tidak perlu login terus
+                    localStorage.setItem('bm_bin_id', binVal);
+                    localStorage.setItem('bm_api_key', keyVal);
+                    
+                    bookmarks = Array.isArray(data.record) ? data.record : [];
+                    
+                    binInput.value = ''; keyInput.value = '';
+                    showDashboard(true);
+                } else {
+                    showError("Akses ditolak. Periksa kembali Bin ID & Key.");
+                }
+            } catch (err) {
+                showError("Gagal terhubung ke jaringan.");
+            } finally {
+                loginBtn.disabled = false;
+                loginBtn.textContent = "Hubungkan & Muat";
+            }
+        }
+
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            if(confirm('Keluar akan menghapus kredensial dari browser ini. Lanjutkan?')) {
+                localStorage.removeItem('bm_bin_id');
+                localStorage.removeItem('bm_api_key');
+                userBinId = ''; userApiKey = ''; bookmarks = [];
+                showLogin();
+            }
+        });
+
+        function showError(msg) {
+            loginError.textContent = msg; 
+            loginError.classList.add('show');
+            setTimeout(()=>loginError.classList.remove('show'), 3000);
+        }
+
+        function showLogin() { 
+            dashboard.classList.add('hidden'); 
+            loginScreen.classList.remove('hidden'); 
+            binInput.focus(); 
+        }
+
+        function showDashboard(alreadyFetched = false) { 
+            loginScreen.classList.add('hidden'); 
+            dashboard.classList.remove('hidden'); 
+            if(alreadyFetched) {
+                renderBookmarks();
+            } else {
+                fetchBookmarks(); 
+            }
+        }
+
+        async function fetchBookmarks() {
+            syncStatus.textContent = "Memuat data...";
+            try {
+                const res = await fetch(JSONBIN_API_URL + userBinId, {
+                    headers: { 'X-Master-Key': userApiKey }
+                });
+                if (res.ok) { 
+                    const data = await res.json();
+                    bookmarks = Array.isArray(data.record) ? data.record : [];
+                    renderBookmarks(); 
+                    syncStatus.textContent = "Data termutakhir.";
+                } else {
+                    syncStatus.textContent = "Sesi kedaluwarsa, silakan keluar dan login ulang.";
+                }
+            } catch (err) { 
+                syncStatus.textContent = "Gagal memuat. Periksa koneksi internet.";
+            }
+            setTimeout(() => syncStatus.textContent = '', 2000);
+        }
+
+        async function saveToServer() {
+            syncStatus.textContent = "Menyimpan ke awan...";
+            try {
+                const res = await fetch(JSONBIN_API_URL + userBinId, {
+                    method: 'PUT',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'X-Master-Key': userApiKey 
+                    },
+                    body: JSON.stringify(bookmarks)
+                });
+                
+                if (res.ok) {
+                    syncStatus.textContent = "Tersimpan!";
+                    renderBookmarks();
+                } else {
+                    alert("Gagal menyimpan ke server JSONBin.");
+                    syncStatus.textContent = "Gagal menyimpan.";
+                }
+            } catch (err) { 
+                alert("Koneksi terputus. Data gagal disimpan."); 
+                syncStatus.textContent = "Koneksi terputus.";
+            }
+            setTimeout(() => syncStatus.textContent = '', 2000);
+        }
+
+        // --- RENDER & LOGIC ---
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
+        }
+
+        function renderBookmarks() {
+            bookmarksGrid.innerHTML = '';
+            if(bookmarks.length === 0) {
+                bookmarksGrid.innerHTML = '<p style="grid-column: 1/-1; text-align:center; opacity:0.5;">belum ada tautan. tambahkan sekarang.</p>';
+                return;
+            }
+
+            bookmarks.forEach((bm, index) => {
+                const li = document.createElement('li');
+                li.className = 'bookmark-item';
+                li.dataset.id = bm.id;
+
+                const disableLeft = index === 0 ? 'disabled' : '';
+                const disableRight = index === bookmarks.length - 1 ? 'disabled' : '';
+
+                li.innerHTML = `
+                    <a href="${escapeHTML(bm.url)}" target="_blank" rel="noopener" class="bookmark-link">
+                        <span class="link-text">${escapeHTML(bm.title)}</span>
+                    </a>
+                    <div class="menu-container">
+                        <button class="menu-btn" aria-label="Menu">
+                            <svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+                        </button>
+                        <div class="menu-dropdown">
+                            <button class="edit-btn">Edit</button>
+                            <button class="del-btn">Hapus</button>
+                        </div>
+                    </div>
+                    <div class="reorder-controls">
+                        <button class="move-btn move-left" data-index="${index}" ${disableLeft}>&larr;</button>
+                        <span style="font-size:0.8rem; opacity:0.5;">Pindah</span>
+                        <button class="move-btn move-right" data-index="${index}" ${disableRight}>&rarr;</button>
+                    </div>
+                `;
+                
+                const menuBtn = li.querySelector('.menu-btn');
+                const dropdown = li.querySelector('.menu-dropdown');
+                
+                menuBtn.addEventListener('click', (e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    document.querySelectorAll('.menu-dropdown.show').forEach(d => d !== dropdown && d.classList.remove('show'));
+                    dropdown.classList.toggle('show');
+                });
+
+                dropdown.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+
+                li.querySelector('.edit-btn').addEventListener('click', () => openModal(bm.id));
+                li.querySelector('.del-btn').addEventListener('click', () => {
+                    if(confirm('Hapus tautan ini permanen?')) {
+                        bookmarks = bookmarks.filter(b => b.id !== bm.id); saveToServer();
+                    }
+                });
+
+                li.querySelector('.move-left').addEventListener('click', (e) => moveItem(index, -1, e));
+                li.querySelector('.move-right').addEventListener('click', (e) => moveItem(index, 1, e));
+
+                bookmarksGrid.appendChild(li);
+            });
+
+            bookmarksGrid.classList.toggle('reordering', isReordering);
+            reorderBtn.textContent = isReordering ? "selesai sortir" : "sortir";
+            reorderBtn.classList.toggle('active', isReordering);
+            document.getElementById('add-new-btn').disabled = isReordering;
+            
+            initSortable();
+        }
+
+        function moveItem(index, direction, event) {
+            event.preventDefault(); event.stopPropagation();
+            if (isReordering) {
+                const newIndex = index + direction;
+                if (newIndex >= 0 && newIndex < bookmarks.length) {
+                    const temp = bookmarks[index];
+                    bookmarks[index] = bookmarks[newIndex];
+                    bookmarks[newIndex] = temp;
+                    saveToServer();
+                }
+            }
+        }
+
+        function initSortable() {
+            if (sortableInstance) sortableInstance.destroy();
+            sortableInstance = Sortable.create(bookmarksGrid, {
+                animation: 200, disabled: !isReordering,
+                ghostClass: 'sortable-ghost', dragClass: 'sortable-drag',
+                handle: '.bookmark-item', filter: '.reorder-controls, .menu-container', 
+                preventOnFilter: false,
+                onEnd: function () {
+                    const newOrderIds = Array.from(bookmarksGrid.querySelectorAll('.bookmark-item')).map(item => parseInt(item.dataset.id));
+                    bookmarks = newOrderIds.map(id => bookmarks.find(b => b.id === id));
+                    saveToServer();
+                }
+            });
+        }
+
+        reorderBtn.addEventListener('click', () => { isReordering = !isReordering; renderBookmarks(); });
+
+        function openModal(id = null) {
+            editId = id;
+            document.getElementById('modal-title').textContent = id ? 'edit tautan' : 'tambah tautan';
+            if(id) {
+                const bm = bookmarks.find(b => b.id === id);
+                bmTitleInput.value = bm.title; bmUrlInput.value = bm.url;
+            } else { bmTitleInput.value = ''; bmUrlInput.value = ''; }
+            formModal.classList.add('active'); setTimeout(() => bmTitleInput.focus(), 350);
+        }
+        
+        document.getElementById('add-new-btn').addEventListener('click', () => openModal());
+        document.getElementById('modal-cancel').addEventListener('click', () => formModal.classList.remove('active'));
+        
+        document.getElementById('modal-save').addEventListener('click', () => {
+            const title = bmTitleInput.value.trim(); let url = bmUrlInput.value.trim();
+            if (!title || !url) return;
+            if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+
+            document.getElementById('modal-save').textContent = 'menyimpan...';
+            
+            if (editId) { bookmarks = bookmarks.map(b => b.id === editId ? { ...b, title, url } : b); } 
+            else { bookmarks.push({ id: Date.now(), title, url }); }
+            
+            saveToServer().then(() => {
+                formModal.classList.remove('active');
+                document.getElementById('modal-save').textContent = 'simpan';
+            });
+        });
+
+        window.addEventListener('click', (e) => {
+             document.querySelectorAll('.menu-dropdown.show').forEach(d => d.classList.remove('show'));
+             if (e.target === formModal) formModal.classList.remove('active');
+        });
+
+        // Jalankan aplikasi
+        init();
+    </script>
+</body>
+</html>
