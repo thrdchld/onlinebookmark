@@ -201,13 +201,12 @@
     <!-- SETUP / LOGIN -->
     <main id="login-screen" class="container">
         <h1>online bookmark.</h1>
-        <p class="subtitle">Simpan dan akses tautanmu di mana saja menggunakan <a href="https://jsonbin.io" target="_blank">JSONBin.io</a></p>
+        <p class="subtitle">Akses pribadi</p>
         <div class="input-group">
-            <input type="text" id="bin-id-input" placeholder="Bin ID (contoh: 65a123...)" autocomplete="off">
-            <input type="password" id="api-key-input" placeholder="X-Master-Key (API Key)">
-            <button id="login-btn" class="btn-primary">Hubungkan & Muat</button>
+            <input type="password" id="password-input" placeholder="masukkan kata sandi..." aria-label="Kata Sandi">
+            <button id="login-btn" class="btn-primary">Masuk</button>
         </div>
-        <p id="login-error" class="error-msg">Gagal menghubungkan ke JSONBin.</p>
+        <p id="login-error" class="error-msg">Kata sandi salah.</p>
     </main>
 
     <!-- DASHBOARD -->
@@ -245,10 +244,14 @@
     </div>
 
     <script>
-        // Konfigurasi API JSONBin.io
+        // Konfigurasi API JSONBin.io & Kredensial
         const JSONBIN_API_URL = 'https://api.jsonbin.io/v3/b/';
-        let userBinId = '';
-        let userApiKey = '';
+        
+        // --- HARDCODE DATA DI SINI ---
+        const HARDCODED_BIN_ID = '6a2410b1da38895dfe90b2cf'; // Ganti dengan Bin ID milikmu
+        const HARDCODED_API_KEY = '$2a$10$oxmYM9/9UOjLlYUXfk4vzOppnJKZ3rsXELwkfSPr3KpZzp44P8bf2'; // Ganti dengan X-Master-Key milikmu
+        const APP_PASSWORD = 'tc'; // Kata sandi untuk login
+        // -----------------------------
         
         let bookmarks = [];
         let editId = null;
@@ -258,8 +261,7 @@
         // Elements
         const loginScreen = document.getElementById('login-screen');
         const dashboard = document.getElementById('dashboard');
-        const binInput = document.getElementById('bin-id-input');
-        const keyInput = document.getElementById('api-key-input');
+        const passInput = document.getElementById('password-input');
         const loginBtn = document.getElementById('login-btn');
         const loginError = document.getElementById('login-error');
         const bookmarksGrid = document.getElementById('bookmarks-grid');
@@ -272,12 +274,9 @@
         // Init App
         function init() {
             // Cek apakah data login sudah tersimpan di browser
-            const savedBin = localStorage.getItem('bm_bin_id');
-            const savedKey = localStorage.getItem('bm_api_key');
+            const isLoggedIn = localStorage.getItem('bm_logged_in');
             
-            if (savedBin && savedKey) {
-                userBinId = savedBin;
-                userApiKey = savedKey;
+            if (isLoggedIn === 'true') {
                 showDashboard();
             } else {
                 showLogin();
@@ -287,56 +286,26 @@
         // --- AUTHENTICATION & API ---
         
         loginBtn.addEventListener('click', handleLogin);
-        keyInput.addEventListener('keypress', (e) => { if(e.key==='Enter') handleLogin(); });
+        passInput.addEventListener('keypress', (e) => { if(e.key==='Enter') handleLogin(); });
         
-        async function handleLogin() {
-            const binVal = binInput.value.trim();
-            const keyVal = keyInput.value.trim();
+        function handleLogin() {
+            const passVal = passInput.value;
             
-            if(!binVal || !keyVal) {
-                showError("Bin ID dan API Key wajib diisi.");
-                return;
-            }
-
-            loginBtn.disabled = true;
-            loginBtn.textContent = "Menghubungkan...";
-
-            try {
-                // Test koneksi ke JSONBin
-                const res = await fetch(JSONBIN_API_URL + binVal, {
-                    method: 'GET',
-                    headers: { 'X-Master-Key': keyVal }
-                });
-
-                if (res.ok) {
-                    const data = await res.json();
-                    // Simpan data di memori
-                    userBinId = binVal;
-                    userApiKey = keyVal;
-                    // Simpan di LocalStorage agar tidak perlu login terus
-                    localStorage.setItem('bm_bin_id', binVal);
-                    localStorage.setItem('bm_api_key', keyVal);
-                    
-                    bookmarks = Array.isArray(data.record) ? data.record : [];
-                    
-                    binInput.value = ''; keyInput.value = '';
-                    showDashboard(true);
-                } else {
-                    showError("Akses ditolak. Periksa kembali Bin ID & Key.");
-                }
-            } catch (err) {
-                showError("Gagal terhubung ke jaringan.");
-            } finally {
-                loginBtn.disabled = false;
-                loginBtn.textContent = "Hubungkan & Muat";
+            if(passVal === APP_PASSWORD) {
+                // Simpan sesi berhasil login
+                localStorage.setItem('bm_logged_in', 'true');
+                passInput.value = '';
+                loginError.classList.remove('show');
+                showDashboard();
+            } else {
+                showError("Kata sandi salah.");
             }
         }
 
         document.getElementById('logout-btn').addEventListener('click', () => {
-            if(confirm('Keluar akan menghapus kredensial dari browser ini. Lanjutkan?')) {
-                localStorage.removeItem('bm_bin_id');
-                localStorage.removeItem('bm_api_key');
-                userBinId = ''; userApiKey = ''; bookmarks = [];
+            if(confirm('Keluar dari sesi ini?')) {
+                localStorage.removeItem('bm_logged_in');
+                bookmarks = [];
                 showLogin();
             }
         });
@@ -350,7 +319,7 @@
         function showLogin() { 
             dashboard.classList.add('hidden'); 
             loginScreen.classList.remove('hidden'); 
-            binInput.focus(); 
+            passInput.focus(); 
         }
 
         function showDashboard(alreadyFetched = false) { 
@@ -366,47 +335,56 @@
         async function fetchBookmarks() {
             syncStatus.textContent = "Memuat data...";
             try {
-                const res = await fetch(JSONBIN_API_URL + userBinId, {
-                    headers: { 'X-Master-Key': userApiKey }
+                const res = await fetch(JSONBIN_API_URL + HARDCODED_BIN_ID, {
+                    headers: { 'X-Master-Key': HARDCODED_API_KEY }
                 });
+                
+                const data = await res.json(); // Baca data JSON-nya terlepas dari sukses/gagal
+                
                 if (res.ok) { 
-                    const data = await res.json();
                     bookmarks = Array.isArray(data.record) ? data.record : [];
                     renderBookmarks(); 
                     syncStatus.textContent = "Data termutakhir.";
                 } else {
-                    syncStatus.textContent = "Sesi kedaluwarsa, silakan keluar dan login ulang.";
+                    // Tampilkan pesan error ASLI dari JSONBin
+                    const errMsg = data.message || "Kredensial API tidak valid";
+                    syncStatus.textContent = `Error: ${errMsg}`;
+                    alert(`GAGAL MEMUAT DATA!\n\nPesan dari server: ${errMsg}\n\nSilakan periksa kembali Bin ID dan API Key di dalam kode.`);
                 }
             } catch (err) { 
                 syncStatus.textContent = "Gagal memuat. Periksa koneksi internet.";
+                alert("Tidak dapat terhubung ke JSONBin. Periksa koneksi internetmu.");
             }
-            setTimeout(() => syncStatus.textContent = '', 2000);
+            setTimeout(() => syncStatus.textContent = '', 5000);
         }
 
         async function saveToServer() {
             syncStatus.textContent = "Menyimpan ke awan...";
             try {
-                const res = await fetch(JSONBIN_API_URL + userBinId, {
+                const res = await fetch(JSONBIN_API_URL + HARDCODED_BIN_ID, {
                     method: 'PUT',
                     headers: { 
                         'Content-Type': 'application/json',
-                        'X-Master-Key': userApiKey 
+                        'X-Master-Key': HARDCODED_API_KEY 
                     },
                     body: JSON.stringify(bookmarks)
                 });
+                
+                const data = await res.json();
                 
                 if (res.ok) {
                     syncStatus.textContent = "Tersimpan!";
                     renderBookmarks();
                 } else {
-                    alert("Gagal menyimpan ke server JSONBin.");
-                    syncStatus.textContent = "Gagal menyimpan.";
+                    const errMsg = data.message || "Gagal menyimpan";
+                    syncStatus.textContent = `Gagal menyimpan: ${errMsg}`;
+                    alert(`GAGAL MENYIMPAN!\n\nPesan dari server: ${errMsg}`);
                 }
             } catch (err) { 
                 alert("Koneksi terputus. Data gagal disimpan."); 
                 syncStatus.textContent = "Koneksi terputus.";
             }
-            setTimeout(() => syncStatus.textContent = '', 2000);
+            setTimeout(() => syncStatus.textContent = '', 5000);
         }
 
         // --- RENDER & LOGIC ---
